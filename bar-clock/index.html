@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bar clock · Pocket Workbench</title>
+<meta name="description" content="Map sections to start times at a fixed tempo, check the total running time and print a cue sheet. Works offline in your browser.">
+<style>
+:root{--bg:#faf6ea;--ink:#123c33;--line:#c9d1bd;--hot:#fd8d48;--paper:#fffef8}
+*{box-sizing:border-box}
+body{margin:0 auto;width:min(880px,92%);font:1rem/1.55 system-ui,sans-serif;background:var(--bg);color:var(--ink);padding:24px 0 50px}
+a{color:inherit;text-underline-offset:4px}
+nav{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);font-size:.9rem;padding-bottom:18px}
+nav a{font-weight:650;text-decoration:none}
+nav a:hover{text-decoration:underline}
+h1{font-size:clamp(3.5rem,10vw,6rem);line-height:1;letter-spacing:-.075em;margin:38px 0 14px}
+h1:after{content:"";display:inline-block;border-radius:50%;width:.15em;height:.15em;background:var(--hot);margin-left:.06em}
+p{max-width:69ch;margin:8px 0}
+h2{font-size:1.32rem;letter-spacing:-.03em;margin:0}
+button,input{color:inherit;font:inherit;border-radius:9px;border:1px solid #90a497;background:var(--paper);min-height:44px}
+button{cursor:pointer;padding:7px 14px;font-weight:650;font-size:.9rem}
+button:hover{background:#f4e6d0}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #bc4c13;outline-offset:2px}
+input{padding:7px 10px;width:100%;min-width:0}
+input:invalid{border:2px solid #ac3414}
+.panel{display:grid;grid-template-columns:1fr 1fr 1.65fr;gap:16px;align-items:center;margin:26px 0;background:var(--ink);color:var(--bg);border-radius:20px;padding:22px}
+label,.labels,.over{font-weight:650;font-size:.85rem}
+.panel input{margin-top:6px;color:var(--ink);font-size:1.2rem;font-weight:650}
+#total{font-size:clamp(1.6rem,5vw,2.5rem);letter-spacing:-.045em;line-height:1.2;color:var(--hot);font-variant-numeric:tabular-nums}
+.summary{text-align:right}
+.summary small{display:block}
+#strip{display:flex;gap:3px;height:12px;margin:18px 0 12px;overflow:hidden;border-radius:4px}
+#strip span{background:var(--ink)}
+#strip span:nth-child(even){background:var(--hot)}
+.top,.buttons{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.row,.labels{display:grid;grid-template-columns:minmax(0,1fr) minmax(78px,15%) minmax(98px,20%) 46px;align-items:center;gap:12px;padding:9px 0}
+.row{border-top:1px solid var(--line);break-inside:avoid}
+.row output{font-size:1rem;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+.remove{font-size:1.3rem;border:none;background:transparent;padding:0}
+.remove:hover{background:#ffe3cb}
+.buttons{margin:12px 0 25px}
+#add{border-color:var(--ink);background:var(--ink);color:var(--paper)}
+#add:hover{background:#286453}
+#message{font-weight:600;color:#992e0e}
+.notes{border-top:1px solid var(--line);padding-top:20px;font-size:.94rem}
+.notes b{font-weight:680}
+.printName{display:none}
+@media(max-width:610px){
+.panel{grid-template-columns:1fr 1fr;padding:15px;gap:12px}
+.summary{text-align:left;grid-column:1/-1}
+#total{font-size:2rem}
+.row,.labels{grid-template-columns:minmax(0,1fr) 61px 88px 32px;gap:6px}
+input{padding:6px}
+.row output{font-size:.87rem}
+button{font-size:.83rem;padding:6px 10px}
+}
+@media(max-width:380px){
+.row,.labels{grid-template-columns:minmax(0,1fr) 70px 36px}
+.row output,.labels span:last-child{grid-row:2;grid-column:1/3}
+.row output:before{content:"Start  "}
+.labels span:last-child{display:none}
+.remove{grid-row:1;grid-column:3}
+}
+@media print{
+@page{margin:14mm}
+body{width:100%;padding:0;background:white;color:#111;font-size:10pt}
+nav,.notes,button,#strip,.buttons,.intro,h1:after{display:none}
+h1{font-size:26pt;margin:0 0 10px}
+.panel{grid-template-columns:1fr 1fr 2fr;margin:0 0 12px;padding:0;color:inherit;background:white}
+.summary{text-align:right;grid-column:auto}
+#total{font-size:18pt;color:inherit}
+input,.panel input{background:none;border:none;padding:0;margin:0;min-height:0;font-size:11pt}
+.row,.labels{grid-template-columns:1fr 15% 23%;gap:10px;padding:5px 0}
+.row input[type=text]{display:none}
+.printName{display:block;overflow-wrap:anywhere}
+}
+</style>
+</head>
+<body>
+<nav><a href="../index.html">← Pocket Workbench</a><button id="print">Print cue sheet</button></nav>
+<main>
+<h1>Bar clock</h1>
+<p class="intro">Turn a bar count into a cue sheet. Set one steady tempo, then edit the example below to match the order of your sections.</p>
+<div class="panel">
+<label>Tempo (BPM)<input id="tempo" type="number" min="1" max="999" step="any" required value="120"></label>
+<label>Beats per bar<input id="beats" type="number" min="1" max="32" required value="4"></label>
+<div class="summary" aria-live="polite"><div class="over">Total time</div><div id="total">—</div><small id="count"></small></div>
+</div>
+<p id="message" role="status"></p>
+<div class="top"><h2>Section cues</h2><small>Minutes / seconds</small></div>
+<div id="strip" aria-hidden="true"></div>
+<div class="labels" aria-hidden="true"><span>Section</span><span>Bars</span><span>Starts at</span></div>
+<div id="rows"></div>
+<div class="buttons"><button id="add">+ Add section</button><button id="example">Restore example</button></div>
+<section class="notes">
+<h2>Count the same pulse</h2>
+<p>Multiply bars by beats per bar, then multiply by 60 and divide by BPM. At 120 BPM in 4/4, the four-bar intro lasts eight seconds. The example totals 32 bars, or 1 minute 4 seconds.</p>
+<p>For 6/8, enter <b>2</b> if each click is a dotted quarter, or <b>6</b> if each click is an eighth note. Use the BPM of that same click. Times are rounded to hundredths only after summing whole bars.</p>
+<p>For a second way to check a single block, see the <a href="https://bpmfinderlab.com/song-length-calculator" rel="noopener">song length calculator at BPM Finder Lab</a>.</p>
+<p>Edits live in this tab. Print or save as PDF before leaving. To work offline, save the HTML file and open it locally.</p>
+</section>
+</main>
+<template id="section">
+<div class="row">
+<input type="text" maxlength="52" placeholder="Untitled">
+<span class="printName"></span>
+<input type="number" min="1" max="9999" required>
+<output></output>
+<button class="remove" title="Remove section">×</button>
+</div>
+</template>
+<script>
+const byId = id => document.getElementById(id);
+const rows = byId('rows'), tempo = byId('tempo'), beats = byId('beats');
+function clock(seconds) {
+  const cs = Math.round(seconds * 100);
+  return Math.floor(cs / 6000) + ':' + String(Math.floor(cs / 100) % 60).padStart(2,'0') + '.' + String(cs % 100).padStart(2,'0');
+}
+function update() {
+  const valid = tempo.validity.valid && beats.validity.valid;
+  const seconds = beats.valueAsNumber * 60 / tempo.valueAsNumber;
+  let bars = 0;
+  byId('strip').replaceChildren();
+  Array.from(rows.children).forEach((row,i) => {
+    const [name,qty] = row.querySelectorAll('input');
+    name.setAttribute('aria-label','Section ' + (i+1) + ' name');
+    qty.setAttribute('aria-label','Section ' + (i+1) + ' bars');
+    row.querySelector('button').setAttribute('aria-label','Remove section ' + (i+1));
+    row.querySelector('.printName').textContent = name.value.trim() || 'Untitled';
+    row.querySelector('output').textContent = valid && Number.isFinite(bars) ? clock(bars * seconds) : '—';
+    bars += qty.validity.valid ? qty.valueAsNumber : NaN;
+    const block = document.createElement('span');
+    block.style.flex = qty.value + ' 1 0';
+    byId('strip').append(block);
+  });
+  const complete = valid && Number.isFinite(bars) && bars > 0;
+  byId('strip').hidden = !complete;
+  byId('strip').style.visibility = complete ? 'visible' : 'hidden';
+  byId('total').textContent = complete ? clock(bars * seconds) : '—';
+  byId('count').textContent = complete ? bars + (bars===1?' bar':' bars') + ' · ' + (bars*beats.valueAsNumber) + (bars*beats.valueAsNumber===1?' beat':' beats') : '';
+  byId('message').textContent = !rows.children.length ? 'Add a section to start.' : !complete ? 'Use 1–999 BPM, 1–32 whole beats and 1–9,999 whole bars per section.' : '';
+  byId('print').disabled = !complete;
+}
+function add(name,n) {
+  const row = byId('section').content.firstElementChild.cloneNode(true);
+  const [label,qty] = row.querySelectorAll('input');
+  label.value = name;
+  qty.value = n;
+  row.querySelector('button').onclick = () => {
+    const next = row.nextElementSibling || row.previousElementSibling;
+    row.remove();
+    update();
+    (next?.querySelector('input') || byId('add')).focus();
+  };
+  rows.append(row);
+  return label;
+}
+function example() {
+  rows.replaceChildren();
+  tempo.value = 120;
+  beats.value = 4;
+  for(const [name,n] of [['Intro',4],['Verse',12],['Chorus',8],['Bridge',4],['Outro',4]]) add(name,n);
+  update();
+}
+byId('add').onclick = () => {add('',8).focus();update()};
+byId('example').onclick = () => {if(confirm('Replace the current cue sheet with the example?')) example()};
+byId('print').onclick = () => window.print();
+document.addEventListener('input',update);
+example();
+</script>
+</body>
+</html>

@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Text lens · Pocket Workbench</title>
+<meta name="description" content="Compare short strings by grapheme, inspect their Unicode code points and check NFC equivalence locally.">
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--paper:#f8f5eb;--ink:#123f34;--muted:#466259;--line:#c6cec1;--orange:#f58443;--white:#fffef9}
+body{margin:0;background:var(--paper);color:var(--ink);font:1rem/1.55 system-ui,sans-serif}
+main{width:min(960px,92%);margin:0 auto;padding:24px 0 48px}
+a{color:inherit;text-underline-offset:4px}nav{border-bottom:1px solid var(--line);padding-bottom:16px;font-weight:650}
+h1{font-size:clamp(3rem,8vw,5rem);letter-spacing:-.07em;line-height:1.04;margin:36px 0 12px}h1:after{content:".";color:var(--orange)}
+p{margin:0 0 16px;color:var(--muted);max-width:70ch}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin:22px 0 14px}
+button{font:inherit;font-size:.92rem;font-weight:650;color:var(--ink);background:transparent;border:1px solid #93a79a;cursor:pointer;border-radius:2em;padding:9px 15px}
+button:hover{background:#e0e8da}button:last-child{margin-left:auto;border-color:transparent;text-decoration:underline;text-underline-offset:4px}
+:focus-visible{outline:3px solid #b54a0d;outline-offset:3px}
+.inputs,.rows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+label{font-weight:700}textarea{display:block;resize:vertical;width:100%;margin:6px 0 2px;padding:14px;background:var(--white);font:1.22rem/1.45 system-ui,sans-serif;color:var(--ink);border:1px solid #a5b4a9;border-radius:12px}
+small{display:block;color:var(--muted);font-weight:450;font-variant-numeric:tabular-nums}
+#status{padding:18px 20px;margin:20px 0 24px;background:var(--ink);color:var(--paper);border-radius:14px;border-left:7px solid var(--orange)}
+#status strong{display:block;font-size:1.25rem;line-height:1.3;margin-bottom:4px}
+h2{margin:0 0 8px;font-size:1.24rem;letter-spacing:-.025em}
+#detail{font-size:.94rem}#map{margin:10px 0 28px}
+.rows{gap:1px;border-radius:10px;background:var(--line);border:1px solid var(--line);margin:6px 0;overflow:hidden}
+.cell{background:var(--white);padding:10px 14px;overflow-wrap:anywhere;min-width:0}
+.cell bdi{font-size:1.15rem;white-space:pre-wrap;display:block;font-weight:600}
+.cell code{font-size:.86rem;display:block;font-family:ui-monospace,monospace;white-space:pre-wrap}
+.different .cell{background:#ffead9}.different small{color:#863b12;font-weight:650}
+.same{display:none}#map.all .same{display:grid}
+#options{display:flex;gap:7px;align-items:center;color:var(--muted);font-size:.92rem;font-weight:500}
+input{width:18px;height:18px;accent-color:var(--ink)}
+footer{border-top:1px solid var(--line);padding-top:18px;font-size:.92rem}
+@media(max-width:560px){.inputs{grid-template-columns:1fr;gap:10px}.cell{padding:10px 8px}.tools{gap:5px}button{padding:9px 11px}button:last-child{margin-left:0}h1{margin-top:27px}textarea{height:80px}}
+</style>
+</head>
+<body>
+<main>
+<nav><a href="../index.html">← Pocket Workbench</a></nav>
+<h1>Text lens</h1>
+<p>Why do two labels that look alike fail an exact match? Type a pair below or choose an example. The comparison runs on your device.</p>
+<div class="tools" aria-label="Examples and controls">
+<button type="button" id="accent">Two accents</button>
+<button type="button" id="emoji">Joined emoji</button>
+<button type="button" id="space">Hidden space</button>
+<button type="button" id="clear">Clear both</button>
+</div>
+<div class="inputs">
+<label>Text A<textarea id="a" maxlength="400" rows="3" spellcheck="false" autocapitalize="off" dir="auto"></textarea><small id="countA"></small></label>
+<label>Text B<textarea id="b" maxlength="400" rows="3" spellcheck="false" autocapitalize="off" dir="auto"></textarea><small id="countB"></small></label>
+</div>
+<small>Each field holds up to 400 UTF-16 units. Browsers convert pasted line endings to LF.</small>
+<div id="status" role="status"><strong>Waiting for text</strong>JavaScript is required for comparison.</div>
+<h2>Grapheme map</h2>
+<p id="detail">A grapheme is a unit you typically read as one character. A single emoji can contain several code points. Positions start at 1 in each text. Orange marks a difference, and a dash marks an empty slot.</p>
+<label id="options"><input type="checkbox" id="all">Show matching graphemes too</label>
+<div id="map"></div>
+<footer>
+<p>NFC combines equivalent spellings where Unicode defines a composed form. It preserves distinctions such as a space versus a nonbreaking space. This check compares the entered text without trimming it.</p>
+<p>To review a longer passage or preview a cleanup, try the <a rel="noopener" href="https://invisiblekit.com/en/invisible-character-detector/">InvisibleKit character detector</a>. This page sends it no text.</p>
+</footer>
+</main>
+<script>
+'use strict';
+const get=id=>document.getElementById(id);
+const segmenter=typeof Intl.Segmenter==='function'?new Intl.Segmenter('en',{granularity:'grapheme'}):null;
+const parts=s=>Array.from(segmenter.segment(s),v=>v.segment);
+const names=new Map([[' ','Space'],['\n','Line feed'],['\t','Tab'],['\u00a0','No-break space'],['\u200b','Zero-width space'],['\u200d','Zero-width joiner'],['\u200c','Zero-width non-joiner'],['\ufeff','BOM'],['\u202f','Narrow no-break space']]);
+const cp=s=>Array.from(s,c=>'U+'+c.codePointAt(0).toString(16).padStart(4,'0').toUpperCase()).join(' ');
+const count=(n,unit)=>n+' '+unit+(n===1?'':'s');
+function node(tag,text){const el=document.createElement(tag);el.textContent=text;return el}
+function cell(side,i,units){
+  const box=node('div','');box.className='cell';
+  box.append(node('small',side+' · '+(i===null?'—':i+1)));
+  if(i!==null){
+    const s=units[i];
+    const display=names.get(s)||(/^[\p{C}\p{Z}\p{M}]+$/u.test(s)?'Invisible or combining mark':s);
+    box.append(node('bdi',display),node('code',cp(s)));
+  }
+  return box;
+}
+// Minimize the number of insertions, deletions and substitutions, then align the original positions.
+function align(a,b){
+  const m=a.length,n=b.length;
+  const d=Array.from({length:m+1},()=>new Uint16Array(n+1));
+  for(let i=m;i>=0;i--)for(let j=n;j>=0;j--){
+    d[i][j]=i===m?n-j:j===n?m-i:a[i]===b[j]?d[i+1][j+1]:
+      1+Math.min(d[i+1][j],d[i][j+1],d[i+1][j+1]);
+  }
+  const rows=[];let i=0,j=0;
+  while(i<m||j<n){
+    if(i<m&&j<n&&(a[i]===b[j]||d[i][j]===1+d[i+1][j+1]))rows.push([i++,j++]);
+    else if(i<m&&d[i][j]===1+d[i+1][j])rows.push([i++,null]);
+    else rows.push([null,j++]);
+  }
+  return rows;
+}
+function message(title,body){get('status').replaceChildren(node('strong',title),document.createTextNode(body))}
+function update(){
+  const x=get('a').value,y=get('b').value,map=get('map');
+  map.replaceChildren();
+  if(!segmenter){message('Grapheme support unavailable','Open this file in a browser with Intl.Segmenter.');return}
+  const a=parts(x),b=parts(y);
+  for(const [id,v,g] of [['countA',x,a],['countB',y,b]])get(id).textContent=count(g.length,'grapheme')+' · '+count(Array.from(v).length,'code point');
+  if(!x&&!y){message('Ready to compare','Enter text above or select an example.');return}
+  const equal=x===y,nfc=x.normalize('NFC')===y.normalize('NFC');
+  const rows=align(a,b);
+  let changes=0;
+  const fragment=document.createDocumentFragment();
+  for(const [i,j] of rows){
+    const same=a[i]===b[j];
+    if(!same)changes++;
+    const row=node('div','');row.className='rows '+(same?'same':'different');
+    row.append(cell('A',i,a),cell('B',j,b));fragment.append(row);
+  }
+  message(equal?'Exact match':nfc?'Equivalent after NFC':'Different after NFC',
+    equal?'Every code point matches. Turn on the checkbox to inspect the full pair.':
+    count(changes,'changed row')+' in the original text. '+(nfc?'The two strings share a canonical form.':'Normalization leaves a difference.'));
+  map.append(fragment);
+}
+get('all').onchange=()=>get('map').classList.toggle('all',get('all').checked);
+for(const id of ['a','b'])get(id).addEventListener('input',update);
+const samples={accent:['Café','Cafe\u0301'],emoji:['Team 👩\u200d💻','Team 👩💻'],space:['Total 24','Total\u00a024'],clear:['','']};
+function show(id){[get('a').value,get('b').value]=samples[id];update()}
+for(const id of Object.keys(samples))get(id).onclick=()=>show(id);
+show('accent');
+</script>
+</body>
+</html>

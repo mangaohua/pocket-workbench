@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f8f5eb">
+<title>Room poll · Pocket Workbench</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#123e35;--paper:#f8f5eb;--pale:#e1eadc;--orange:#ff994e;--line:#bcc9ba}
+body{margin:0;font:1rem/1.5 system-ui,sans-serif;background:var(--paper);color:var(--ink)}
+main{max-width:46rem;margin:auto;padding:1.6rem 1.2rem}
+a{color:inherit;text-underline-offset:.19em}
+nav{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding-bottom:1rem;font-size:.89rem;font-weight:640}
+nav a{text-decoration:none}nav a:hover{text-decoration:underline}
+svg{width:3.6rem}
+h1{font-size:clamp(3rem,10vw,5.7rem);line-height:1.04;letter-spacing:-.065em;margin:1.8rem 0 .9rem}
+p{margin:.6rem 0}
+.lead{max-width:36rem;font-size:1.09rem}
+article{margin:1.4rem 0;padding:clamp(.9rem,4vw,1.75rem);background:#fffdf6;border:1px solid var(--line);border-radius:1.4rem;box-shadow:0 .3rem 0 #e5e7db}
+header,.row,.actions{display:flex;align-items:center;justify-content:space-between;gap:.8rem;flex-wrap:wrap}
+header{margin-bottom:1rem}
+h2{font-size:1.22rem;margin:0;letter-spacing:-.025em}
+small{letter-spacing:.12em;font-size:.72rem;font-weight:800}
+label{display:block;font-weight:650}
+input,button{font:inherit;color:inherit}
+input[type=text]{width:100%;background:white;border:1px solid #899d90;border-radius:.65rem;padding:.72rem;margin:.3rem 0 .8rem}
+button{cursor:pointer;touch-action:manipulation;min-height:2.85rem;border:1px solid var(--ink);border-radius:3rem;background:transparent;font-weight:650;padding:.5rem 1.2rem}
+button:hover:enabled{box-shadow:inset 0 0 0 2px var(--ink)}
+button:disabled{opacity:.45;cursor:default}
+.primary{background:var(--ink);color:white}
+.primary:hover:enabled{background:#22594a}
+:focus-visible{outline:3px solid #b64704;outline-offset:3px}
+output{font-size:1.55rem;line-height:1.25;font-variant-numeric:tabular-nums;font-weight:750}
+.row{margin-top:.6rem}
+input[type=range]{width:100%;margin:0;height:2.5rem;accent-color:var(--ink)}
+.actions{margin-top:1.1rem}
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;margin:1rem 0}
+.card{border:none;background:var(--pale);border-radius:1rem;padding:1rem .6rem;display:flex;flex-direction:column;align-items:center;gap:.45rem;overflow-wrap:anywhere}
+.card:first-child{background:var(--orange)}
+.card span{max-width:100%}
+.card b{font-size:clamp(2rem,7vw,3.3rem);line-height:1.12;font-variant-numeric:tabular-nums;letter-spacing:-.045em}
+.card small{margin-top:auto;padding-top:.3rem}
+#result{font-size:1.1rem}
+#difference{font-weight:760}
+.track{position:relative;height:1.2rem;margin:1rem 0;background:var(--pale);border-radius:1rem}
+#fill{height:100%;border-radius:inherit;background:var(--orange)}
+#pin{position:absolute;top:-.35rem;bottom:-.35rem;border-left:3px solid var(--ink);transform:translateX(-50%)}
+#stamp,footer,.hint{font-size:.9rem;color:#405e52}
+footer{padding-bottom:.75rem}
+[hidden]{display:none!important}
+@media(max-width:420px){main{padding:1rem}.actions button{flex:1 1 100%}.cards{gap:.45rem}}
+</style>
+</head>
+<body>
+<main>
+<nav><a href="../index.html">← Pocket Workbench</a><svg viewBox="0 0 65 30" aria-hidden="true"><circle cx="13" cy="15" r="13" fill="#ff994e"/><circle cx="32" cy="15" r="13" fill="#123e35"/><circle cx="51" cy="15" r="12" fill="#f8f5eb" stroke="#123e35" stroke-width="2"/></svg></nav>
+<h1>Room poll</h1>
+<p class="lead">How well can you read a room? Guess the share of votes for A, then ask everyone to choose at the same time.</p>
+<article>
+<header><h2 tabindex="-1" id="step">Pick a pair</h2><small id="stage">01 / 03</small></header>
+<form id="setup">
+<label>Option A<input id="a" type="text" required maxlength="56" autocomplete="off" value="A picnic at sunrise"></label>
+<label>Option B<input id="b" type="text" required maxlength="56" autocomplete="off" value="A picnic at sunset"></label>
+<div class="row"><label for="guess">Your prediction for A</label><output for="guess" id="value">50%</output></div>
+<input type="range" id="guess" min="0" max="100" value="50">
+<div class="actions"><button type="button" id="example">Another pair</button><button class="primary">Lock prediction →</button></div>
+</form>
+<section id="count" hidden>
+<p id="instructions">Tap a choice once per vote. You can undo the latest tap.</p>
+<div class="cards">
+<button class="card" id="voteA"><small>A</small><span id="labelA"></span><b id="numA">0</b></button>
+<button class="card" id="voteB"><small>B</small><span id="labelB"></span><b id="numB">0</b></button>
+</div>
+<p id="stamp" aria-live="polite"></p>
+<div class="actions" id="controls"><button id="reset">Start over</button><button id="undo">Undo vote</button><button id="show" class="primary">Reveal split →</button></div>
+<div id="result" hidden>
+<div class="track" aria-hidden="true"><div id="fill"></div><div id="pin"></div></div>
+<p id="numbers"></p><p id="difference"></p>
+<p class="hint">Orange shows the actual share for A. The dark line marks your prediction.</p>
+<div class="actions"><button id="again">Repeat pair</button><button id="next" class="primary">New round →</button></div>
+</div>
+</section>
+</article>
+<footer><p>For more prompts, try the daily question at <a href="https://dailyintuitiongame.com/" rel="noopener">Daily Intuition Game</a>.</p>
+<p>Works offline. Votes stay in this tab and disappear on reload.</p></footer>
+</main>
+<script>
+'use strict';
+const el=id=>document.getElementById(id);
+const pairs=[['A picnic at sunrise','A picnic at sunset'],['A tiny cabin by a lake','A rooftop room in town'],['Design a board game','Write a radio play'],['Learn to juggle','Learn to whistle a tune'],['An evening at the planetarium','A morning at the aquarium']];
+let pair=0,prediction=50,a=0,b=0;
+const votes=[];
+function sample(){
+ pair=(pair+1)%pairs.length;
+ [el('a').value,el('b').value]=pairs[pair];
+ for(const id of ['a','b']) el(id).setCustomValidity('');
+}
+function title(n,text){
+ el('stage').textContent='0'+n+' / 03';
+ el('step').textContent=text;
+ el('step').focus();
+}
+function update(){
+ el('numA').textContent=a;el('numB').textContent=b;
+ el('stamp').textContent=votes.length+(votes.length===1?' vote counted':' votes counted');
+ el('undo').disabled=el('show').disabled=!votes.length;
+}
+function goBack(fresh){
+ if(fresh)sample();
+ votes.length=0;a=b=0;
+ el('guess').value=50;el('value').textContent='50%';
+ el('count').hidden=true;el('setup').hidden=false;
+ title(1,'Pick a pair');
+}
+el('guess').oninput=()=>el('value').textContent=el('guess').value+'%';
+el('example').onclick=sample;
+el('setup').oninput=()=>{for(const id of ['a','b'])el(id).setCustomValidity('')};
+el('setup').onsubmit=e=>{
+ e.preventDefault();
+ const x=el('a').value.trim(),y=el('b').value.trim();
+ if(!x||!y||x.toLowerCase()===y.toLowerCase()){
+  const field=el(x?'b':'a');field.setCustomValidity('Enter two different options.');field.reportValidity();return;
+ }
+ prediction=Number(el('guess').value);
+ el('labelA').textContent=x;el('labelB').textContent=y;
+ el('setup').hidden=true;el('count').hidden=false;
+ el('controls').hidden=el('instructions').hidden=false;
+ el('voteA').disabled=el('voteB').disabled=false;
+ el('result').hidden=true;update();title(2,'Count the votes');
+};
+el('voteA').onclick=()=>{votes.push('A');a++;update()};
+el('voteB').onclick=()=>{votes.push('B');b++;update()};
+el('undo').onclick=()=>{if(votes.pop()==='A')a--;else b--;update()};
+el('reset').onclick=()=>goBack(false);
+el('again').onclick=()=>goBack(false);
+el('next').onclick=()=>goBack(true);
+const fmt=n=>Number(n.toFixed(1)).toString();
+el('show').onclick=()=>{
+ const actual=100*a/votes.length;
+ const gap=Math.abs(actual-prediction);
+ el('numbers').textContent='You predicted '+prediction+'% for A. The room voted '+fmt(actual)+'% A and '+fmt(100-actual)+'% B.';
+ el('difference').textContent=!gap?'Exactly right!':(gap<.05?'Less than 0.1':fmt(gap))+' percentage point'+(fmt(gap)==='1'?'':'s')+(actual>prediction?' above':' below')+' your prediction.';
+ el('fill').style.width=actual+'%';el('pin').style.left=prediction+'%';
+ el('controls').hidden=el('instructions').hidden=true;
+ el('voteA').disabled=el('voteB').disabled=true;
+ el('result').hidden=false;title(3,'The room has spoken');
+};
+</script>
+</body>
+</html>

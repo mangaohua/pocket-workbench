@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Split timer · Pocket Workbench</title>
+<meta name="description" content="Time a route checkpoint by checkpoint. Compare each leg with your fastest complete drive, then copy your splits. Two HIGHVALE examples and custom courses work offline.">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f7f4eb;color:#103d34;font:16px/1.52 system-ui,sans-serif}
+main{width:min(880px,92%);margin:auto;padding:28px 0 50px}
+a{color:inherit;text-underline-offset:4px}
+.top{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #cad1c6;padding-bottom:20px;font-weight:650}
+.mark{display:flex;gap:4px;transform:skew(-22deg);margin-right:5px}
+.mark i{background:#f57635;width:8px;height:20px}
+h1{font-size:clamp(2.6rem,6vw,4.2rem);letter-spacing:-.065em;margin:24px 0 4px;line-height:1.05}
+h2{font-size:1.16rem;letter-spacing:-.03em;margin:0}
+p{margin:6px 0 14px}
+.sub{color:#426158}
+button,select,textarea{font:inherit;border-radius:10px;border:1px solid #a7b7ac;background:#fffef8;color:inherit;padding:10px 13px;max-width:100%}
+button,select{cursor:pointer;font-weight:650}
+button:disabled,select:disabled{cursor:default;opacity:.6}
+button:hover:enabled{filter:brightness(.94)}
+:focus-visible{outline:3px solid #1589c4;outline-offset:3px}
+.setup,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.setup{margin:22px 0 14px}
+.setup label{font-weight:700}
+textarea{display:block;width:100%;margin:8px 0 16px;resize:vertical}
+.dial{background:#103d34;color:#fffcf2;border-radius:21px;padding:clamp(16px,4vw,32px)}
+.tag{font-weight:700;text-transform:uppercase;letter-spacing:.11em;font-size:.75rem;display:flex;align-items:center;gap:8px}
+.tag:before{content:"";height:9px;width:9px;background:#ff8a48;border-radius:100%}
+.dial p{margin:0;color:#d0e1d6;overflow-wrap:anywhere}
+.time{font-size:clamp(2rem,11vw,6.5rem);letter-spacing:-.053em;font-weight:680;line-height:1.24;margin:8px 0;overflow-wrap:anywhere}
+.time,td,.best{font-variant-numeric:tabular-nums}
+.actions{display:flex;gap:10px;margin-top:21px;flex-wrap:wrap}
+#go{flex:1;background:#ff904d;color:#142e29;border-color:transparent;font-weight:800;min-width:140px}
+#discard{background:transparent;color:inherit;border-color:#85a79a}
+.sheet{margin:16px 0 24px;border:1px solid #d1d6c9;background:#fffef8;border-radius:18px;padding:18px}
+table{border-collapse:collapse;width:100%;font-size:.92rem;text-align:right;table-layout:fixed}
+td,th{padding:12px 2px;border-bottom:1px solid #e3e6df;overflow-wrap:anywhere}
+td:first-child,th:first-child{text-align:left;width:36%}
+th{font-size:.8rem;color:#49685c}
+tr.next td:first-child{color:#ad430d;font-weight:700}
+#note{margin:12px 0 0;overflow-wrap:anywhere}
+small{font-size:.87rem}
+[hidden]{display:none!important}
+@media(max-width:540px){.sheet{padding:10px}table{font-size:clamp(.69rem,3vw,.88rem)}th{font-size:inherit}td:first-child,th:first-child{width:29%}.setup select{width:100%}.time{font-size:11vw}}
+</style>
+</head>
+<body>
+<main>
+<header class="top"><a href="../index.html">← Pocket Workbench</a><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span></header>
+<h1>Split timer</h1>
+<p class="sub">Race your best drive, one checkpoint at a time.</p>
+<div class="setup"><label for="course">Route</label>
+<select id="course"><option value="bridge">Sable Crossing · 2 legs</option><option value="city">Union Station · 3 legs</option><option value="custom">My own route</option></select></div>
+<div id="custom" hidden><label for="points">List 1–12 checkpoints, one per line. Put the finish last.</label><textarea id="points" rows="4" maxlength="600">First turn
+Summit
+Finish line</textarea></div>
+<section class="dial" aria-label="Stopwatch">
+<div class="row"><span class="tag" id="status">Ready</span><span class="best" id="best"></span></div>
+<div class="time" id="time" role="timer">00:00.00</div>
+<p id="cue" aria-live="polite"></p>
+<div class="actions"><button id="go">Start</button><button id="discard" disabled>Discard run</button></div>
+</section>
+<section class="sheet">
+<div class="row"><h2>Checkpoint log</h2><button id="copy" disabled>Copy times</button></div>
+<table aria-label="Checkpoint times">
+<thead><tr><th>Checkpoint</th><th>Leg</th><th>Elapsed</th><th>Leg vs PB</th></tr></thead>
+<tbody id="log"></tbody></table>
+<p class="sub" id="note" role="status"></p>
+<textarea hidden readonly id="fallback" rows="6" aria-label="Select and copy your times"></textarea>
+</section>
+<h2>Try the city run</h2>
+<p>Choose Union Station. Start when the car moves. Mark the district change to Highvale City, then the navigator’s change to Destination. Finish when “Arrived · Highvale City” appears. See the <a href="https://highvaledrive.net/routes/" rel="noopener">HIGHVALE route guide</a> for both drives.</p>
+<p>Tap the orange button or press <strong>Space</strong> with the timer focused. Keep this tab active on a second device, or ask a friend to time the run. The clock keeps going between marks.</p>
+<p class="sub"><small>PB means your fastest complete run on this route in this tab. Each leg compares against that run as it stood at the start. Negative means faster. Custom routes use the exact sequence of labels. Copy your times before you start again or close this page.</small></p>
+</main>
+<script>
+'use strict'
+const $=id=>document.getElementById(id)
+const presets={bridge:['Raven River','Sable Crossing returns'],city:['Highvale City','Destination','Arrived · Highvale City']}
+const records=new Map()
+let marks=[],legs=[],key,prior,active=false,origin=0,raf=0,version=0
+const pad=n=>String(n).padStart(2,'0')
+function fmt(t){
+ return pad(Math.floor(t/6000))+':'+pad(Math.floor(t/100)%60)+'.'+pad(t%100)
+}
+function elapsed(){return Math.floor((performance.now()-origin)/10)}
+function tick(){
+ $('time').textContent=fmt(elapsed())
+ raf=requestAnimationFrame(tick)
+}
+function rows(){
+ return legs.map((leg,i)=>{
+  if(i>=marks.length)return [leg,'—','—','—']
+  const lap=marks[i]-(marks[i-1]||0)
+  const diff=prior?lap-(prior[i]-(prior[i-1]||0)):0
+  return [leg,fmt(lap),fmt(marks[i]),prior?(diff>0?'+':'')+(diff/100).toFixed(2)+' s':'—']
+ })
+}
+function draw(){
+ const done=marks.length>0&&!active
+ const best=records.get(key)
+ $('best').textContent='Personal best   '+(best?fmt(best.at(-1)):'—')
+ $('status').textContent=active?'Leg '+(marks.length+1)+' of '+legs.length:done?'Finished':'Ready'
+ $('go').textContent=active?(marks.length+1===legs.length?'Finish':'Mark split'):done?'Start next run':'Start'
+ $('copy').disabled=!marks.length||active
+ $('discard').disabled=!active
+ $('course').disabled=$('points').disabled=active
+ const valid=legs.length>0&&legs.length<=12
+ $('go').disabled=!valid
+ $('cue').textContent=!valid?'Enter 1–12 checkpoints.':done?'All checkpoints recorded.':(active?'Next · ':'First mark · ')+legs[marks.length]
+ $('log').replaceChildren()
+ if(valid)for(const [i,row] of rows().entries()){
+  const tr=$('log').insertRow()
+  if(active&&i===marks.length)tr.className='next'
+  for(const cell of row)tr.insertCell().textContent=cell
+ }
+}
+function reset(){
+ version++
+ cancelAnimationFrame(raf)
+ active=false
+ marks=[]
+ const mode=$('course').value
+ $('custom').hidden=mode!=='custom'
+ legs=presets[mode]||$('points').value.split('\n').map(x=>x.trim()).filter(Boolean)
+ key=JSON.stringify([mode,legs])
+ prior=records.get(key)
+ $('time').textContent=fmt(0)
+ $('note').textContent=''
+ $('fallback').hidden=true
+ draw()
+}
+function advance(){
+ if($('go').disabled)return
+ if(!active){
+  reset()
+  origin=performance.now()
+  active=true
+  tick()
+ }else{
+  marks.push(elapsed())
+  if(marks.length===legs.length){
+   active=false
+   cancelAnimationFrame(raf)
+   $('time').textContent=fmt(marks.at(-1))
+   if(!prior||marks.at(-1)<prior.at(-1)){
+    records.set(key,marks.slice())
+    $('note').textContent=prior?'New personal best!':'First complete run saved for this session.'
+   }else{
+    const delta=marks.at(-1)-prior.at(-1)
+    $('note').textContent=delta?(delta/100).toFixed(2)+' s behind your best.':'Matched your personal best.'
+   }
+  }
+ }
+ draw()
+}
+$('go').onclick=advance
+$('course').onchange=reset
+$('points').oninput=reset
+$('discard').onclick=()=>{reset();$('go').focus()}
+document.addEventListener('keydown',e=>{
+ if(e.code!=='Space'||e.altKey||e.ctrlKey||e.metaKey||e.target!==document.body&&e.target!==$('go'))return
+ e.preventDefault()
+ if(!e.repeat)advance()
+})
+$('copy').onclick=async()=>{
+ const text=[$('course').selectedOptions[0].textContent,'Checkpoint | Leg | Elapsed | Leg vs PB',...rows().map(row=>row.join(' | ')),$('best').textContent].join('\n')
+ const job=version
+ try{
+  await navigator.clipboard.writeText(text)
+  if(version===job)$('note').textContent='Times copied.'
+ }catch{
+  if(version!==job)return
+  $('fallback').hidden=false
+  $('fallback').value=text
+  $('fallback').select()
+  $('note').textContent='Copy the selected text below.'
+ }
+}
+reset()
+</script>
+</body>
+</html>
